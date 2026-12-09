@@ -59,13 +59,31 @@ jobs:
       - name: Build debug APK
         working-directory: ${{ steps.proj.outputs.dir }}
         run: |
+          set -o pipefail
           if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x gradlew
-            ./gradlew :composeApp:assembleDebug --stacktrace --no-daemon
+            ./gradlew :composeApp:assembleDebug --console=plain --no-daemon 2>&1 | tee build.log
           else
             echo "gradlew missing, using system Gradle 9.3.1"
-            gradle :composeApp:assembleDebug --stacktrace --no-daemon
+            gradle :composeApp:assembleDebug --console=plain --no-daemon 2>&1 | tee build.log
           fi
+
+      - name: Show error summary
+        if: failure()
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          echo "=========== WHAT WENT WRONG ==========="
+          grep -n -A14 "What went wrong" build.log | head -60 || true
+          echo "=========== COMPILER / MANIFEST ERRORS ==========="
+          grep -nE "^e: |error:|Manifest merger|uses-sdk|minSdkVersion|Execution failed for task" build.log | head -40 || true
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ${{ steps.proj.outputs.dir }}/build.log
+          if-no-files-found: ignore
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
